@@ -440,6 +440,8 @@ html[data-portal="admin"] button.b:not(.s):not(.d):not(.cl-pulse),html[data-port
 #edHost.nm .ed-ov{background:transparent;pointer-events:none}
 #edHost.nm .ed-sheet{max-height:46vh;overflow:auto}
 @media print{.tb-gear,.tb-h{display:none!important}.tbx.tb-sel{outline:none!important}}
+
+.ed-fmt{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 2px}.ed-fmt .ql{font-size:11px;opacity:.7}.ed-sw{width:24px;height:24px;border-radius:50%;border:2px solid rgba(128,128,128,.45);padding:0;min-height:0;cursor:pointer}.ed-pvx{margin:4px 0;padding:6px 10px;border:1px dashed var(--ln);border-radius:10px;background:var(--bg)}
 </style>
 </head>
 <body>
@@ -486,7 +488,7 @@ window.misbarHardReset=function(){
 /* ============================================================================
    [الأساس ١] رقم الإصدار ونظام التحديث التلقائي الفوري للزبائن (PWA Auto-Update)
    ============================================================================ */
-var APP_VERSION = "2.97.0";
+var APP_VERSION = "2.98.0";
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function() {
@@ -1360,6 +1362,7 @@ function topBarH(){
   var pb='';
   if(!(S.tab==0 || (S.role=="pro"&&S.tab==3)))return pb;
   try{var inst=S.sysRole==="pro"?((keyParts()||{}).id):(S.sysRole==="stu"?((getStuLink()||{}).inst):"");pb+=noticesFor(S.sysRole==="pro"?"pro":"stu",inst||"")}catch(e){}
+  try{pb=inboxCardH()+pb}catch(e){}
   return pb;
 }
 
@@ -1758,6 +1761,107 @@ function tbFmtH(i){
   }
   document.addEventListener("pointerup",end);document.addEventListener("pointercancel",end);
 })();
+/* ===== v2.98: تلوين وتظليل جزء من نص السؤال ===== */
+var TXT_COL=["#dc2626","#1d4ed8","#16a34a","#d97706","#7e22ce","#0f766e","#000000"],TXT_HL=["#fde047","#bbf7d0","#bfdbfe","#fbcfe8","#fed7aa"];
+var TOK_RE=/\[(?:c|h)=#[0-9a-fA-F]{3,8}\]|\[\/(?:c|h)\]/g;
+function qPlain(t){return String(t||"").replace(TOK_RE,"")}
+function qRich(t,o){
+  var str=esc(t),map=[];
+  str=str.replace(/\[(c|h)=(#[0-9a-fA-F]{3,8})\]/g,function(m,k,col){var key=k+col,ix=map.indexOf(key);if(ix<0){map.push(key);ix=map.length-1}return "\uE000"+k+String.fromCharCode(97+(ix%26))+"\uE001"}).replace(/\[\/(?:c|h)\]/g,"\uE000/\uE001");
+  str=convDigits(str,o&&o.txtDigits);
+  var depth=0;
+  str=str.replace(/\uE000(?:(c|h)([a-z])|\/)\uE001/g,function(m,k,l){
+    if(k){depth++;var col=(map[l.charCodeAt(0)-97]||"").slice(1);return k==="c"?'<span style="color:'+col+'">':'<span style="background:'+col+';border-radius:3px;padding:0 2px">'}
+    if(depth>0){depth--;return "</span>"}return "";
+  });
+  while(depth-->0)str+="</span>";
+  return str;
+}
+function qPvUp(i){var q=S.pp&&S.pp.q[i],e=document.getElementById("qpv_"+i);if(!q||!e)return;var has=TOK_RE.test(String(q.t||"")+" "+String(q.s||""));TOK_RE.lastIndex=0;
+  e.style.display=has?"block":"none";if(has)e.innerHTML='<span class="mu" style="font-size:11px">معاينة التنسيق:</span><div style="line-height:1.9">'+qRich(q.t||"",S.pp.o).replace(/\n/g,"<br>")+(q.s?'<div style="margin-top:4px">'+String(q.s).split("\n").map(function(x){return qRich(x,S.pp.o)}).join("<br>")+'</div>':'')+'</div>'}
+function qFmtBarH(i,q){
+  var sw=function(kind,c){return '<button type="button" class="ed-sw" title="'+(kind==="c"?"لون الخط":"تظليل")+'" aria-label="'+(kind==="c"?"لون الخط":"تظليل")+'" onpointerdown="event.preventDefault()" onmousedown="event.preventDefault()" onclick="qFmt('+i+',\''+kind+'\',\''+c+'\')" style="background:'+c+'"></button>'};
+  var has=TOK_RE.test(String(q.t||"")+" "+String(q.s||""));TOK_RE.lastIndex=0;
+  return '<div class="ed-fmt noprint"><span class="ql">🎨 لوّن المحدَّد:</span>'+TXT_COL.map(function(c){return sw("c",c)}).join("")+'<span class="ql">🖍 ظلّل:</span>'+TXT_HL.map(function(c){return sw("h",c)}).join("")+'<button type="button" class="chip" style="padding:3px 9px;font-size:12px" onpointerdown="event.preventDefault()" onmousedown="event.preventDefault()" onclick="qFmt('+i+',\'x\')">✖ مسح التنسيق</button></div>'+
+    '<div id="qpv_'+i+'" class="ed-pvx" style="display:'+(has?'block':'none')+'">'+(has?'<span class="mu" style="font-size:11px">معاينة التنسيق:</span><div style="line-height:1.9">'+qRich(q.t||"",S.pp.o).replace(/\n/g,"<br>")+(q.s?'<div style="margin-top:4px">'+String(q.s).split("\n").map(function(x){return qRich(x,S.pp.o)}).join("<br>")+'</div>':'')+'</div>':'')+'</div>';
+}
+function qFmt(i,kind,col){
+  var q=S.pp.q[i];if(!q)return;
+  var fx=(S._fx&&S._fx.i===i)?S._fx.k:"t",ta=document.getElementById((fx==="s"?"qs_":"qt_")+i);
+  if(!ta){toast("اضغط داخل خانة السؤال وحدّد الجزء المطلوب");return}
+  var a=ta.selectionStart,b=ta.selectionEnd,v=ta.value;
+  if(kind==="x"){
+    if(a===b){v=v.replace(TOK_RE,"")}else{var mid=v.slice(a,b).replace(TOK_RE,"");v=v.slice(0,a)+mid+v.slice(b);b=a+mid.length}
+    TOK_RE.lastIndex=0;
+  }else{
+    if(a===b){toast("حدّد جزءاً من النص أولاً (اضغط مطولاً على الكلمة)");return}
+    var op="["+kind+"="+col+"]",cl="[/"+kind+"]";v=v.slice(0,a)+op+v.slice(a,b)+cl+v.slice(b);a+=op.length;b+=op.length;
+  }
+  ta.value=v;try{ta.setSelectionRange(a,b)}catch(e){}
+  pq(i,fx==="s"?"s":"t",v);edGrow(ta);qPvUp(i);
+}
+/* ===== v2.98: رسائل الإدارة ===== */
+function inboxUnread(){return (S.inbox||[]).filter(function(m){return !m.read}).length}
+function inboxRead(id){if(window.fbMsgRead)window.fbMsgRead(id).catch(function(){})}
+function inboxSend(id){
+  var m=(S.inbox||[]).filter(function(x){return x.id===id})[0],t=String((S._rpl||{})[id]||"").trim();
+  if(!m||!window.fbReplyToAdmin)return;if(!t){toast("اكتب ردك أولاً");return}
+  window.fbReplyToAdmin(m,t).then(function(){delete S._rpl[id];toast("✅ وصل ردك لإدارة التطبيق");draw()}).catch(function(e){toast("تعذر إرسال الرد: "+((e&&(e.code||e.message))||e))});
+}
+function inboxRowH(m){
+  var rp=S._rpl&&S._rpl[m.id]!==undefined;
+  return '<div style="padding:8px 0;border-top:1px dashed var(--ln)"><div class="row"><b class="grow">'+esc(m.title||"رسالة من الإدارة")+'</b>'+(!m.read?'<span class="badge" style="background:#fef3c7;color:#b45309">جديد</span>':'')+'</div>'+
+    '<div style="white-space:pre-wrap;line-height:1.8">'+esc(m.text||"")+'</div><div class="mu" style="font-size:11px">'+fd(m.at)+'</div>'+
+    (rp?'<textarea rows="2" placeholder="اكتب ردك لإدارة التطبيق" oninput="S._rpl[\''+m.id+'\']=this.value">'+esc(S._rpl[m.id])+'</textarea><div class="row" style="gap:6px"><button type="button" class="b grow" onclick="inboxSend(\''+m.id+'\')">📤 إرسال الرد</button><button type="button" class="b s" onclick="delete S._rpl[\''+m.id+'\'];draw()">إلغاء</button></div>'
+      :'<div class="row" style="gap:6px;margin-top:4px">'+(!m.read?'<button type="button" class="b s" style="min-height:32px" onclick="inboxRead(\''+m.id+'\')">✔ قرأت</button>':'')+'<button type="button" class="b s" style="min-height:32px" onclick="S._rpl=S._rpl||{};S._rpl[\''+m.id+'\']=\'\';draw()">↩ رد على الإدارة</button></div>')+'</div>';
+}
+function inboxCardH(){
+  var l=S.inbox||[];if(!l.length)return "";var nw=inboxUnread();
+  return '<div class="card" style="border-inline-start:4px solid #0ea5e9"><b>📬 رسائل من إدارة التطبيق'+(nw?' <span class="badge" style="background:#dc2626;color:#fff">'+nw+' جديدة</span>':'')+'</b>'+
+    l.slice(0,3).map(inboxRowH).join("")+(l.length>3?'<details style="margin-top:4px"><summary class="mu">عرض الأقدم ('+(l.length-3)+')</summary>'+l.slice(3,15).map(inboxRowH).join("")+'</details>':'')+'</div>';
+}
+var MSG_TPL=[["🎁 هدية اشتراك","تم تفعيل اشتراك هدية لكم من إدارة التطبيق. نتمنى لكم الفائدة والتوفيق 🌷"],["🔔 تنبيه","نودّ إبلاغكم بتحديث جديد على التطبيق. يرجى تحديث الصفحة للاستفادة من المزايا الجديدة."],["⏰ قرب الانتهاء","اقترب موعد انتهاء اشتراككم. يمكنكم التجديد من قسم الاشتراك داخل التطبيق."],["🙏 شكراً لكم","شكراً لثقتكم بتطبيق مسبار المدرسة. رأيكم يهمنا، يمكنكم الرد على هذه الرسالة."]];
+function msgTargets(aud){
+  var seen={},out=[],add=function(uid,em){if(uid&&!seen[uid]){seen[uid]=1;out.push({uid:uid,email:em||""})}};
+  if(aud==="user"){(S.msgTo||[]).forEach(function(t){add(t.uid,t.email)});return out}
+  if(aud==="all"){(S.allUsers||[]).forEach(function(u){add(u.uid,u.email)});return out}
+  S.subs.forEach(function(x){var st=subState(x);
+    if(aud==="subs"&&(st==="active"||st==="paused"||st==="sched"))add(x.uid,x.e);
+    else if(aud==="ended"&&st==="ended")add(x.uid,x.e);
+    else if(aud.indexOf("plan:")===0&&x.n===aud.slice(5))add(x.uid,x.e)});
+  return out;
+}
+function msgSet(k,v){S[k]=v;draw()}
+function msgFill(i){S.msgT=MSG_TPL[i][0].replace(/^\S+\s/,"");S.msgX=MSG_TPL[i][1];draw()}
+function sendAdminMsg(){
+  var aud=S.msgAud||"subs",tg=msgTargets(aud),t=String(S.msgT||"").trim(),x=String(S.msgX||"").trim();
+  if(!tg.length){toast("لا يوجد مستلمون في هذه الفئة");return}
+  if(!x){toast("اكتب نص الرسالة");return}
+  confirmModal("إرسال الرسالة إلى "+tg.length+" مستخدم؟",function(){
+    S.busy=true;draw();
+    window.fbSendAdminMsg(tg,{title:t||"رسالة من إدارة التطبيق",text:x,aud:aud}).then(function(n){S.busy=false;S.msgT="";S.msgX="";S.msgTo=null;S.msgAud="subs";toast("✅ وصلت الرسالة إلى "+n+" مستخدم");draw()}).catch(function(e){S.busy=false;draw();toast("تعذر الإرسال: "+((e&&(e.code||e.message))||e)+" — تأكد من تحديث قواعد Firestore")});
+  });
+}
+function msgReplyTo(id){
+  var r=(S.ownerBox||[]).filter(function(x){return x.id===id})[0];if(!r)return;
+  S.msgTo=[{uid:r.uid,email:r.email}];S.msgAud="user";S.msgT="رد: "+(r.reTitle||"");S.msgX="";
+  if(window.fbOwnerBoxDone)window.fbOwnerBoxDone(id,true).catch(function(){});draw();window.scrollTo(0,0);
+}
+function msgOwnerV(){
+  var aud=S.msgAud||"subs",tg=msgTargets(aud),box=S.ownerBox||[],sent=S.sentMsgs||[],un=box.filter(function(x){return !x.read}).length;
+  var A=[["subs","✅ المشتركون الفعّالون"],["ended","⛔ المنتهية"],["all","👥 كل المستخدمين"]].concat(S.plans.map(function(p){return ["plan:"+p.n,"📦 "+p.n]}));
+  if(S.msgTo&&S.msgTo.length)A.push(["user","👤 "+(S.msgTo[0].email||"مستخدم")]);
+  var chips=A.map(function(a){return '<button type="button" class="chip'+(aud===a[0]?' on':'')+'" onclick="msgSet(\'msgAud\',\''+esc(a[0]).replace(/'/g,"")+'\')">'+esc(a[1])+'</button>'}).join("");
+  var tpl=MSG_TPL.map(function(t,i){return '<button type="button" class="chip" onclick="msgFill('+i+')">'+t[0]+'</button>'}).join("");
+  var compose='<div class="card" style="border-inline-start:4px solid #0ea5e9"><b>✍️ رسالة من إدارة التطبيق</b><div class="mu" style="margin:4px 0 8px;line-height:1.7">تصل الرسالة لكل مستلم داخل التطبيق باسم «إدارة التطبيق»، ويستطيع الرد عليها.</div>'+
+    '<label>المستلمون</label><div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">'+chips+'</div><div class="mu" style="font-size:12px;margin-bottom:8px">سيصل إلى <b>'+tg.length+'</b> مستخدم'+(aud==="ended"?" (اشتراكاتهم منتهية)":"")+'</div>'+
+    '<label>رسائل جاهزة</label><div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">'+tpl+'</div>'+
+    '<input placeholder="عنوان الرسالة (مثال: هدية لكم)" value="'+esc(S.msgT||"")+'" oninput="S.msgT=this.value"><textarea rows="4" placeholder="نص الرسالة" oninput="S.msgX=this.value">'+esc(S.msgX||"")+'</textarea>'+
+    '<button type="button" class="b" style="width:100%" '+(S.busy?'disabled':'')+' onclick="sendAdminMsg()">📤 إرسال إلى '+tg.length+' مستخدم</button></div>';
+  var replies='<h2>📥 ردود المستخدمين ('+box.length+(un?' · '+un+' جديد':'')+')</h2>'+(box.length?box.slice(0,15).map(function(r){return '<div class="card" style="padding:10px 12px'+(r.read?'':';border-inline-start:4px solid #dc2626')+'"><div class="row"><b dir="ltr" class="grow" style="text-align:start;word-break:break-all;font-size:13px">'+esc(r.email||r.name||"")+'</b>'+(r.read?'':'<span class="badge" style="background:#fee2e2;color:#b91c1c">جديد</span>')+'</div>'+(r.reTitle?'<div class="mu" style="font-size:11px">رداً على: '+esc(r.reTitle)+'</div>':'')+'<div style="white-space:pre-wrap;line-height:1.8;margin:4px 0">'+esc(r.text||"")+'</div><div class="mu" style="font-size:11px">'+fd(r.at)+'</div><div class="row" style="gap:6px;margin-top:6px"><button type="button" class="b grow" onclick="msgReplyTo(\''+r.id+'\')">↩ رد</button>'+(r.read?'':'<button type="button" class="b s" onclick="fbOwnerBoxDone(\''+r.id+'\',true)">✔ تمت</button>')+'<button type="button" class="b d" onclick="fbDelOwnerBox(\''+r.id+'\')">🗑</button></div></div>'}).join(""):'<div class="card mu">لا توجد ردود بعد.</div>');
+  var log='<h2>📜 الرسائل المرسلة ('+sent.length+')</h2>'+(sent.length?sent.slice(0,8).map(function(m){return '<div class="card" style="padding:10px 12px"><div class="row"><b class="grow">'+esc(m.title||"")+'</b><span class="mu" style="font-size:11px">'+fd(m.at)+' · '+m.count+' مستلم</span></div><div class="mu" style="white-space:pre-wrap;line-height:1.7;font-size:12px">'+esc(String(m.text||"").slice(0,160))+'</div><button type="button" class="b s" style="min-height:32px;margin-top:4px" onclick="fbDelSent(\''+m.id+'\')">🗑 حذف من السجل</button></div>'}).join(""):'<div class="card mu">لم ترسل رسائل بعد.</div>');
+  return compose+replies+log;
+}
 function ppInpH(path,label,val,flag){return ppInpEye(path,label,val,"",flag,!S.pp.o[flag.slice(2)],false)}
 function ppPreset(path,label,val,list,flag){
   var o=S.pp.o,shown=flag?!o[flag.slice(2)]:true;
@@ -2002,7 +2106,7 @@ function paperH(){
     if(i&&o.sep&&!q.np)h+='<hr>';
     var mTxt=ppMarkTxt(q,o,rtl,dg);
     var title=q.num?tdg(q.num):lab(i);
-var _qr=(typeof ppAutoDir==="function"&&q.t)?(ppAutoDir(q.t)==="rtl"):rtl,mpos=q.mp==="inline"?"":(q.mp||(_qr?"left":"right")),mBox=mTxt.trim(),inlM=mpos?'':mTxt;
+var _qr=(typeof ppAutoDir==="function"&&q.t)?(ppAutoDir(qPlain(q.t))==="rtl"):rtl,mpos=q.mp==="inline"?"":(q.mp||(_qr?"left":"right")),mBox=mTxt.trim(),inlM=mpos?'':mTxt;
 var mHtml=(mpos&&mpos!=="end"&&mBox)?(mpos==="center"?'<div style="text-align:center;font-weight:700;color:'+qc+'">'+mBox+'</div>':'<span style="float:'+mpos+';font-weight:700;color:'+qc+';margin-inline:6px">'+mBox+'</span>'):'';
 var qst='margin:7px 0'+(q.fs?';font-size:'+Math.max(1,Math.min(50,Number(q.fs)||0))+'px':'')+(q.np?';break-before:page;page-break-before:always':'')+(q.al?';text-align:'+q.al:'');
 if(q.bw&&Number(q.bw)<100)qst+=';width:'+Number(q.bw)+'%;'+(q.ba==="left"?'margin-right:auto':(q.ba==="right"?'margin-left:auto':'margin-left:auto;margin-right:auto'));
@@ -2010,15 +2114,15 @@ var _qb=(q.qb==="on"||(o.qb&&q.qb!=="off"))&&q.m,_qw=o.gbShape==="oval"?60:50,_q
 if(_qb){var _qh=Math.round(_qw*(o.gbShape==="oval"?0.7:1)),_bx=gdragH("q",p.q.indexOf(q),o,qc,dg(esc(q.m)),_qw,q.qbDx,q.qbDy);
   if(_qp==="center")_qEnd='<div class="qbox-end" style="text-align:center;margin-top:6px">'+_bx+'</div>';
   else{var _sd=_qp==="auto"?(_qr?"left":"right"):_qp;qst+=';position:relative;min-height:'+(_qh+10)+'px;padding-'+_sd+':'+(_qw+14)+'px';_qbox='<div class="qbox" style="position:absolute;'+_sd+':0;top:4px">'+_bx+'</div>'}}
-h+='<div class="q-blk" style="'+qst+'">'+_qbox+(mpos==="center"?mHtml:'')+'<div>'+(mpos&&mpos!=="center"?mHtml:'')+'<b style="color:'+qc+'">'+title+inlM+'</b> '+tdg(q.t).replace(/\n/g,'<br>')+(mpos==="end"&&mBox?' <b style="color:'+qc+'">'+mBox+'</b>':'')+'</div>';
+h+='<div class="q-blk" style="'+qst+'">'+_qbox+(mpos==="center"?mHtml:'')+'<div>'+(mpos&&mpos!=="center"?mHtml:'')+'<b style="color:'+qc+'">'+title+inlM+'</b> '+qRich(q.t,o).replace(/\n/g,'<br>')+(mpos==="end"&&mBox?' <b style="color:'+qc+'">'+mBox+'</b>':'')+'</div>';
 if(q.img)h+='<div style="margin:6px 0;text-align:center"><img src="'+q.img+'" alt="" style="max-width:85%;max-height:180px;border-radius:6px"></div>';
     var ss=String(q.s||"").split("\n").filter(function(x){return x.trim()});
     if(Number(q.pick)>0&&ss.length)h+='<div style="font-weight:700;color:'+qc+';font-size:.92em;padding-inline-start:20px">'+(rtl?'أجب عن ('+dg(esc(q.pick))+') من الفروع الآتية:':'Answer ('+dg(esc(q.pick))+') of the following:')+'</div>';
     if(ss.length){
       if(q.horiz){
-        h+='<div style="display:flex;flex-wrap:wrap;gap:14px;padding-inline-start:18px;margin-top:4px">'+ss.map(function(s,j){return '<span><b>'+mk(j)+'</b> '+tdg(s)+'</span>'}).join("")+'</div>';
+        h+='<div style="display:flex;flex-wrap:wrap;gap:14px;padding-inline-start:18px;margin-top:4px">'+ss.map(function(s,j){return '<span><b>'+mk(j)+'</b> '+qRich(s,o)+'</span>'}).join("")+'</div>';
       }else{
-        h+='<div style="margin-top:4px">'+ss.map(function(s,j){return '<div style="padding-inline-start:20px"><b>'+mk(j)+'</b> '+tdg(s)+'</div>'}).join("")+'</div>';
+        h+='<div style="margin-top:4px">'+ss.map(function(s,j){return '<div style="padding-inline-start:20px"><b>'+mk(j)+'</b> '+qRich(s,o)+'</div>'}).join("")+'</div>';
       }
     }
     if(view==="teacher"&&q.a)h+='<div class="ans"><b>'+(rtl?'الإجابة النموذجية: ':'Model answer: ')+'</b>'+tdg(q.a).replace(/\n/g,'<br>')+'</div>';
@@ -2269,7 +2373,7 @@ function edAddOpts(i){var q=S.pp.q[i];edMark(true);q.showS=true;q.s=(q.s?q.s.rep
 function edDup(i){edMark(true);var q=JSON.parse(JSON.stringify(S.pp.q[i]));S.pp.q.splice(i+1,0,q);S.pp.sheet=null;edAuto();draw();toast("تم تكرار السؤال")}
 function edMv(i,d){var a=S.pp.q,j=i+d;if(j<0||j>=a.length){toast(d<0?"هذا أول سؤال":"هذا آخر سؤال");return}edMark(true);var t=a[i];a[i]=a[j];a[j]=t;S.pp.sheet.i=j;edAuto();draw()}
 function edDel(i){if(S.pp.q.length<=1){toast("يجب بقاء سؤال واحد على الأقل");return}edCloseSheet();confirmModal("هل أنت متأكد من حذف هذا السؤال؟",function(){edMark(true);S.pp.q.splice(i,1);edAuto();draw()})}
-function edToBank(i){var q=S.pp.q[i],t=String(q.t||"")+(q.s?"\n"+q.s:"");if(!t.trim()){toast("اكتب السؤال أولاً");return}S.bank=S.bank||[];S.bank.push(t.trim());saveAllUserStorage();toast("🏦 حُفظ السؤال في بنك الأسئلة")}
+function edToBank(i){var q=S.pp.q[i],t=qPlain(String(q.t||"")+(q.s?"\n"+q.s:""));if(!t.trim()){toast("اكتب السؤال أولاً");return}S.bank=S.bank||[];S.bank.push(t.trim());saveAllUserStorage();toast("🏦 حُفظ السؤال في بنك الأسئلة")}
 function edFromBank(k){var t=String((S.bank||[])[k]||"");if(!t)return;edMark(true);var L=t.split("\n"),f=L.shift();S.pp.q.push({t:f,m:"",s:L.join("\n").trim(),horiz:false,img:""});edAuto();S.pp.sheet=null;draw();toast("أُضيف السؤال من البنك")}
 
 /* ---- تصدير حسب النسخة: طالب / معلم بالإجابات / نموذج الإجابة فقط ---- */
@@ -2447,8 +2551,8 @@ function ppEdScr(){
           '<input class="ed-marks" type="number" inputmode="decimal" step="0.5" placeholder="الدرجة" value="'+esc(q.m)+'" oninput="pq('+i+',\'m\',this.value);edTot()">'+
           '<button class="ed-ib" onclick="edQPrev('+i+')" aria-label="معاينة السؤال كما في الورقة">'+mIc(q.hid?"eyeoff":"eye")+'</button>'+
           '<button class="ed-ib" onclick="edQSheet('+i+')" aria-label="خيارات السؤال">'+mIc("dots")+'</button></div>'+
-        '<div class="ed-taw"><textarea class="ed-ta" id="qt_'+i+'" dir="'+ppAutoDir(q.t)+'" rows="2" placeholder="اكتب نص السؤال…" onfocus="edFocus(this)" oninput="pq('+i+',\'t\',this.value);edGrow(this)">'+esc(q.t)+'</textarea>'+edGripH('qt_'+i)+'</div>'+
-        ((q.s||q.showS)?'<div class="ed-taw"><textarea class="ed-ta" id="qs_'+i+'" dir="'+ppAutoDir(q.s)+'" rows="2" style="margin-top:6px" placeholder="الفروع أو الخيارات — سطر لكل فرع" onfocus="edFocus(this)" oninput="pq('+i+',\'s\',this.value);edGrow(this)">'+esc(q.s)+'</textarea>'+edGripH('qs_'+i)+'</div>':'<button class="ed-add" onclick="edShowS('+i+')">+ فروع أو خيارات</button>')+
+        '<div class="ed-taw"><textarea class="ed-ta" id="qt_'+i+'" dir="'+ppAutoDir(qPlain(q.t))+'" rows="2" placeholder="اكتب نص السؤال…" onfocus="edFocus(this);S._fx={i:'+i+',k:\'t\'}" oninput="pq('+i+',\'t\',this.value);edGrow(this);qPvUp('+i+')">'+esc(q.t)+'</textarea>'+edGripH('qt_'+i)+'</div>'+qFmtBarH(i,q)+
+        ((q.s||q.showS)?'<div class="ed-taw"><textarea class="ed-ta" id="qs_'+i+'" dir="'+ppAutoDir(q.s)+'" rows="2" style="margin-top:6px" placeholder="الفروع أو الخيارات — سطر لكل فرع" onfocus="edFocus(this);S._fx={i:'+i+',k:\'s\'}" oninput="pq('+i+',\'s\',this.value);edGrow(this);qPvUp('+i+')">'+esc(q.s)+'</textarea>'+edGripH('qs_'+i)+'</div>':'<button class="ed-add" onclick="edShowS('+i+')">+ فروع أو خيارات</button>')+
         '<details class="ed-qo"'+((S._qo&&S._qo['+i+'])?' open':'')+' ontoggle="S._qo=S._qo||{};S._qo['+i+']=this.open"><summary>⚙️ خيارات السؤال <small>الدرجة · الخط · المحاذاة</small></summary>'+
         '<div class="ed-qm"><button class="chip'+(!q.hm?' on':'')+'" onclick="edSetQ('+i+',\'hm\','+(!q.hm)+')">'+(q.hm?'الدرجة مخفية':'الدرجة ظاهرة')+'</button>'+(q.hm?'':[["","تلقائي"],["inline","بجانب الرقم"],["right","يمين"],["center","وسط"],["left","يسار"],["end","نهاية"]].map(function(x){return '<button class="chip'+((q.mp||"")===x[0]?' on':'')+'" onclick="edSetQ('+i+',\'mp\',\''+x[0]+'\')">'+x[1]+'</button>'}).join("")+'<select onchange="edSetQ('+i+',\'mf\',this.value)"><option value="">شكل: عام</option>'+MF_LIST.map(function(x){return '<option value="'+x[0]+'"'+(q.mf===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join("")+'</select>')+((!q.hm&&q.mf==="c")?'<input style="flex:1;min-width:150px;margin:0;padding:5px 8px;font-size:12px" value="'+esc(q.mc||"")+'" placeholder="اكتب ما يظهر مكان الدرجة، مثال: الدرجة {m}" oninput="pq('+i+',\'mc\',this.value)">':'')+'</div>'+
         '<div class="ed-qm"><span class="ql">حجم الخط:</span><select style="width:auto;margin:0;padding:5px 8px;font-size:12px" onchange="pfs('+i+',this.value)"><option value="">تلقائي</option>'+fsOpts(q.fs)+'</select></div>'+
@@ -6687,7 +6791,7 @@ function adminPortalV(){
       '<a href="data:text/csv;charset=utf-8,'+csv+'" download="كشف_درجات_'+esc(r.teacher)+'.csv" class="b s" style="display:block;text-align:center;text-decoration:none;width:100%;color:#9333ea;background:#f3e8ff;padding:8px">⬇️ تنزيل كشف الدرجات والأكواد (Excel)</a></div>';
   }).join(""):'<div class="card mu" style="text-align:center;padding:20px 0">لا توجد سجلات بعد. تظهر هنا فور إرسال الأساتذة.</div>';
   if(window.fbWatchMsgs)window.fbWatchMsgs(cur.id);
-  return head+keyCard+noticeAdminH(cur)+messagesAdminH(cur)+groupsAdminH(cur)+teachersAdminH(cur)+repliesAdminH()+rosterAdminH(cur)+'<input placeholder="🔍 ابحث باسم الطالب أو الأستاذ..." value="'+esc(S.adminSearchQ||"")+'" oninput="S.adminSearchQ=this.value;draw()"><h2>السجلات ('+list.length+')</h2>'+reps+out;
+  return head+keyCard+inboxCardH()+noticeAdminH(cur)+messagesAdminH(cur)+groupsAdminH(cur)+teachersAdminH(cur)+repliesAdminH()+rosterAdminH(cur)+'<input placeholder="🔍 ابحث باسم الطالب أو الأستاذ..." value="'+esc(S.adminSearchQ||"")+'" oninput="S.adminSearchQ=this.value;draw()"><h2>السجلات ('+list.length+')</h2>'+reps+out;
 }
 
 var _quizInterval = null;
@@ -7048,7 +7152,7 @@ function parentsPortalV(){
   var head=driveBannerH()+'<div class="card" style="border-inline-start:4px solid #2563eb;background:#eff6ff"><h2>👨‍👩‍👦 بوابة أولياء الأمور</h2><div class="mu" style="line-height:1.6">تابع درجات ابنك وغياباته وواجباته. ترى ابنك فقط.</div></div>';
   var tabs=ch.length?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">'+ch.map(function(c,i){return '<button class="b '+((i===(S.pCur||0)&&!adding)?'':'s')+'" style="min-height:34px" onclick="S.pCur='+i+';S.pAdd=0;S.ch=null;draw()">🧑‍🎓 '+esc(c.n||"طالب")+'</button>'}).join("")+'<button class="b s" style="min-height:34px" onclick="S.pAdd=1;S.pFind=null;S.pErr=\'\';draw()">➕ ربط ابن</button></div>':'';
   var body=adding?pLinkH():childViewH(cur,"parent")+'<button class="b s" style="width:100%;margin-top:8px" onclick="pRemove('+(S.pCur||0)+')">إزالة هذا الابن من حسابي</button>';
-  return head+tabs+(!ch.length?pStartH():(adding?'':noticesFor("parent",cur&&cur.inst)))+body+((adding||!cur)?'':pMsgH(cur))+'<button class="b d" style="width:100%;margin-top:14px" onclick="S.sysRole=null;S.loginRole=null;fbLogout()">تسجيل الخروج والعودة للرئيسية</button>';
+  return head+tabs+inboxCardH()+(!ch.length?pStartH():(adding?'':noticesFor("parent",cur&&cur.inst)))+body+((adding||!cur)?'':pMsgH(cur))+'<button class="b d" style="width:100%;margin-top:14px" onclick="S.sysRole=null;S.loginRole=null;fbLogout()">تسجيل الخروج والعودة للرئيسية</button>';
 }
 
 function instKeyCardV(){
@@ -7658,9 +7762,19 @@ function subDo(id,act,arg){
 }
 /* حذف نهائي: كل وثائق الاشتراك المرتبطة + الطلبات المفعّلة المرتبطة بها، ويبقى محذوفاً */
 function relSubs(uid,name){return S.subs.filter(function(y){return y.uid===uid&&(!y.n||!name||y.n===name)})}
+function subCleanEnded(){
+  var ended=S.subs.filter(function(y){return subState(y)==="ended"});if(!ended.length){toast("لا توجد اشتراكات منتهية");return}
+  var uids={};ended.forEach(function(y){uids[y.uid]=1});
+  var reqs=S.req.filter(function(r){return uids[r.uid]&&r.st==="act"&&ended.some(function(y){return y.uid===r.uid&&(!y.n||y.n===r.n)})});
+  confirmModal("حذف "+ended.length+" اشتراك منتهٍ نهائياً؟ لن تعود للقائمة.",function(){
+    var keepS=S.subs,keepR=S.req,ids={};ended.forEach(function(y){ids[y.id||y.uid]=1});
+    S.subs=S.subs.filter(function(y){return !ids[y.id||y.uid]});draw();
+    Promise.all(Object.keys(ids).map(function(id){return window.fbSubDelete(id)}).concat(reqs.map(function(r){return window.fbReqDelete(r.id)}))).then(function(){toast("🧹 حُذفت "+ended.length+" اشتراكات منتهية")}).catch(function(e){S.subs=keepS;S.req=keepR;draw();subFail(e);toast("إن استمر الخطأ: حدّث قواعد Firestore (firestore.rules) ثم أعد المحاولة")});
+  });
+}
 function subDelAll(x){
   var rel=relSubs(x.uid,x.n),reqs=S.req.filter(function(r){return r.uid===x.uid&&r.st==="act"&&(!x.n||r.n===x.n)});
-  confirmModal("حذف اشتراك "+(x.e||"")+" نهائياً؟\\nسيفقد المشترك ميزاته فوراً ولا يمكن التراجع.",function(){
+  confirmModal("حذف اشتراك "+(x.e||"")+" نهائياً؟ سيفقد المشترك ميزاته فوراً ولا يمكن التراجع.",function(){
     var keep=S.subs,ids={};rel.forEach(function(y){ids[y.id||y.uid]=1});
     S.subs=S.subs.filter(function(y){return !ids[y.id||y.uid]});draw();
     Promise.all(Object.keys(ids).map(function(id){return window.fbSubDelete(id)}).concat(reqs.map(function(r){return window.fbReqDelete(r.id)}))).then(function(){
@@ -7722,7 +7836,7 @@ function subFreeGo(id){var e=document.getElementById("sdf_"+subSafe(id));subDo(i
 function subPlanGo(id){var e=document.getElementById("spl_"+subSafe(id));subDo(id,"plan",e?e.value:"")}
 function subFreeFill(id,v){var e=document.getElementById("sdf_"+subSafe(id));if(e)e.value=v}
 function subCardH(x){
-  var st=subState(x),n=Date.now(),sf=subSafe(x.id||x.uid),days=Math.max(0,Math.ceil((x.end-n)/864e5)),idq="\\'"+esc(x.id||x.uid)+"\\'";
+  var st=subState(x),n=Date.now(),sf=subSafe(x.id||x.uid),days=Math.max(0,Math.ceil((x.end-n)/864e5)),idq="'"+esc(x.id||x.uid)+"'";
   var B={active:["✅ فعّال","#16a34a"],paused:["⏸ موقوف","#d97706"],ended:["⛔ منتهي","#dc2626"],sched:["⏳ مجدول","#2563eb"]}[st];
   var main=st==="paused"?'<button class="b" onclick="subDo('+idq+',\'resume\')">▶ استئناف</button>':
     (st==="active"||st==="sched")?'<button class="b s" onclick="subDo('+idq+',\'pause\')">⏸ إيقاف مؤقت</button>':
@@ -7748,25 +7862,27 @@ function subsMgrV(){
   var body=order.filter(function(k){return groups[k]&&groups[k].length}).map(function(k){
     var g=groups[k].sort(function(a,b){return b.end-a.end}),ac=g.filter(function(x){var t=subState(x);return t==="active"||t==="sched"}).length,open=!(S.subGrp&&S.subGrp[k]===0);
     return '<details class="cv" '+(open?'open':'')+' ontoggle="subTg(\''+esc(k).replace(/'/g,"")+'\',this.open)" style="margin:8px 0"><summary>📦 '+esc(k)+' <span class="mu">— '+g.length+' مشترك · '+ac+' فعّال</span></summary><div style="margin-top:8px">'+g.map(subCardH).join("")+'</div></details>'}).join("");
-  return '<h2>👥 إدارة المشتركين ('+all.length+')</h2><div class="card"><div class="mu" style="line-height:1.8;margin-bottom:8px">كل المشتركين مقسّمين حسب الباقة (الأسبوعي، الشهري…). افتح مشتركاً لإيقافه أو استئنافه أو تفعيله أو نقله لفئة أخرى أو منحه أياماً مجانية أو حذفه.</div><div class="row" style="flex-wrap:wrap;gap:6px">'+chips+'</div><input dir="ltr" placeholder="ابحث بالإيميل أو اسم الباقة" value="'+esc(S.subQ||"")+'" onchange="S.subQ=this.value;draw()"></div>'+
+  return '<h2>👥 إدارة المشتركين ('+all.length+')</h2><div class="card"><div class="mu" style="line-height:1.8;margin-bottom:8px">كل المشتركين مقسّمين حسب الباقة (الأسبوعي، الشهري…). افتح مشتركاً لإيقافه أو استئنافه أو تفعيله أو نقله لفئة أخرى أو منحه أياماً مجانية أو حذفه.</div><div class="row" style="flex-wrap:wrap;gap:6px">'+chips+(cnt.ended?'<button type="button" class="b s" style="width:100%;margin-top:8px;color:#dc2626" onclick="subCleanEnded()">🧹 حذف كل الاشتراكات المنتهية ('+cnt.ended+') نهائياً</button>':'')+'</div><input dir="ltr" placeholder="ابحث بالإيميل أو اسم الباقة" value="'+esc(S.subQ||"")+'" onchange="S.subQ=this.value;draw()"></div>'+
     (body||'<div class="card mu">لا يوجد مشتركون مطابقون.</div>');
 }
 function ownV(){
   var t=S.ownTab||"ov",now=Date.now(),newReq=S.req.filter(function(r){return r.st==="new"}).length,fbs=S.feedbacks||[],users=S.allUsers||[];
   var activeSubs=S.subs.filter(function(y){return subState(y)==="active"}).length,pausedSubs=S.subs.filter(function(y){return subState(y)==="paused"}).length,endedSubs=S.subs.filter(function(y){return subState(y)==="ended"}).length;
-  var TABS=[["ov","📊","نظرة عامة",0],["us","👥","المستخدمون",0],["sb","💳","المشتركون",0],["rq","📥","الطلبات",newReq],["pl","🧾","الباقات والدفع",0],["fb","💬","المقترحات",fbs.length],["st","⚙️","الإعدادات",0]];
+  var TABS=[["ov","📊","نظرة عامة",0],["us","👥","المستخدمون",0],["sb","💳","المشتركون",0],["rq","📥","الطلبات",newReq],["pl","🧾","الباقات والدفع",0],["msg","📨","الرسائل",(S.ownerBox||[]).filter(function(x){return !x.read}).length],["fb","💬","المقترحات",fbs.length],["st","⚙️","الإعدادات",0]];
   var bar='<div class="own-tabs">'+TABS.map(function(x){return '<button class="own-tab'+(t===x[0]?' on':'')+'" onclick="S.ownTab=\''+x[0]+'\';draw();window.scrollTo(0,0)"><span>'+x[1]+'</span>'+x[2]+(x[3]?'<i class="nb">'+x[3]+'</i>':'')+'</button>'}).join("")+'</div>';
   var body="";
   if(t==="ov"){
     var recent=users.filter(function(u){return u&&u.email}).sort(function(a,b){return (b.lastSeen||0)-(a.lastSeen||0)}).slice(0,6);
-    body='<div class="grid"><div class="card own-st"><b>'+users.length+'</b><div class="mu">مستخدم مسجّل</div></div><div class="card own-st"><b>'+activeSubs+'</b><div class="mu">اشتراك فعّال</div></div></div>'+
-      '<div class="grid"><div class="card own-st"><b>'+newReq+'</b><div class="mu">طلب جديد</div></div><div class="card own-st"><b>'+(pausedSubs+endedSubs)+'</b><div class="mu">موقوف / منتهي</div></div></div>'+
+    var oc=function(n,lb,act){return '<button type="button" class="card own-st" style="width:100%;font:inherit;color:inherit;cursor:pointer" onclick="'+act+';draw();window.scrollTo(0,0)"><b>'+n+'</b><div class="mu">'+lb+'</div></button>'};
+    body='<div class="grid">'+oc(users.length,'مستخدم مسجّل',"S.ownTab='us';S.usF='all';S.usQ=''")+oc(activeSubs,'اشتراك فعّال',"S.ownTab='sb';S.subF='active';S.subQ=''")+'</div>'+
+      '<div class="grid">'+oc(newReq,'طلب جديد',"S.ownTab='rq'")+oc(pausedSubs+endedSubs,'موقوف / منتهي',"S.ownTab='sb';S.subF='"+(endedSubs?'ended':'paused')+"';S.subQ=''")+'</div><div class="mu" style="text-align:center;font-size:12px;margin:-2px 0 8px">اضغط أي بطاقة لعرض الأسماء والتفاصيل وإدارتها</div>'+
       '<h2>🆕 آخر من دخل التطبيق</h2>'+(recent.length?recent.map(function(u){return '<div class="card row" style="padding:10px 12px;gap:10px"><div class="own-avt">'+esc(String(u.name||u.email).trim().charAt(0).toUpperCase())+'</div><div class="grow" style="min-width:0"><b dir="ltr" style="display:block;text-align:start;word-break:break-all;font-size:13px">'+esc(u.email)+'</b><div class="mu" style="font-size:12px">'+(u.lastSeen?fd(u.lastSeen):'')+'</div></div><button class="b s" style="min-height:34px" onclick="S.usQ=\''+esc(u.email)+'\';S.ownTab=\'us\';draw();window.scrollTo(0,0)">🎁 إهداء</button></div>'}).join(""):'<div class="card mu">لا يوجد مستخدمون بعد.</div>')+
       '<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:6px"><button class="b" onclick="S.ownTab=\'us\';draw()">👥 المستخدمون</button><button class="b s" onclick="S.ownTab=\'rq\';draw()">📥 الطلبات'+(newReq?' ('+newReq+')':'')+'</button></div>';
   }else if(t==="us"){body='<h2>👥 المستخدمون ('+users.length+')</h2>'+usersMgrV()}
   else if(t==="sb"){body=subsMgrV()}
   else if(t==="rq"){body=reqV()}
   else if(t==="pl"){body='<button class="b" style="width:100%;margin-bottom:10px" onclick="savePlans()">💾 حفظ الباقات ونشرها للمستخدمين</button>'+plansV()}
+  else if(t==="msg"){body=msgOwnerV()}
   else if(t==="fb"){body='<h2>📩 آراء ومقترحات المستخدمين ('+fbs.length+')</h2>'+(fbs.length?fbs.map(function(fb){return '<div class="card"><div class="row"><b>'+esc(fb.name)+'</b><span class="mu grow" dir="ltr">'+esc(fb.email)+'</span><span class="mu">'+fd(fb.at)+'</span></div><div style="margin-top:4px">'+esc(fb.text)+'</div></div>'}).join(""):'<div class="card mu">لا توجد مقترحات مرسلة بعد.</div>')}
   else{body=turnCardV()+'<h2>رمز المالك</h2><button class="b s" onclick="changeCode()">تغيير الرمز</button><div class="mu" style="text-align:center;margin-top:16px">إصدار التطبيق: v'+APP_VERSION+'</div>'}
   return bar+body;
@@ -8371,7 +8487,8 @@ function onAuth(u){
     unsubs.push(onSnapshot(collection(db,"users"),function(s){
       var a=[];s.forEach(function(d){a.push(d.data())});S.allUsers=a;S.usersErr="";drawSoon();
     },function(e){S.usersErr=(e&&e.code)||"err"}));
-  }
+    if(window.fbWatchOwnerBox)window.fbWatchOwnerBox();
+  }else if(window.fbWatchInbox)window.fbWatchInbox();
 
 
   setTimeout(function(){ if(typeof loadTurnConfig === "function") loadTurnConfig(true); }, 1500);
@@ -8586,6 +8703,35 @@ window.sendReq=function(){
 };
 window.fbSubUpdate=function(id,patch){return setDoc(doc(db,"subscriptions",id),patch,{merge:true})};
 window.fbSubDelete=function(id){return deleteDoc(doc(db,"subscriptions",id))};
+/* ===== v2.98: رسائل إدارة التطبيق للمشتركين + ردودهم ===== */
+var _inU=null,_obU=null,_smU=null;
+window.fbWatchInbox=function(){
+  if(!S.uid)return;if(_inU){try{_inU()}catch(e){}}
+  _inU=onSnapshot(collection(db,"inbox",S.uid,"msgs"),function(s){var r=[];s.forEach(function(d){var x=d.data();x.id=d.id;r.push(x)});S.inbox=r.sort(function(a,b){return (b.at||0)-(a.at||0)});_rd()},function(){S.inbox=[]});
+  unsubs.push(function(){if(_inU){try{_inU()}catch(e){}_inU=null}});
+};
+window.fbMsgRead=function(id){return updateDoc(doc(db,"inbox",S.uid,"msgs",id),{read:true,readAt:Date.now()})};
+window.fbReplyToAdmin=function(m,text){
+  return setDoc(doc(collection(db,"owner_inbox"),Date.now()+"_"+S.uid),{uid:S.uid,email:S.email||"",name:S.dispName||"",text:text,at:Date.now(),re:m.id,reTitle:m.title||"",read:false})
+    .then(function(){return updateDoc(doc(db,"inbox",S.uid,"msgs",m.id),{read:true,readAt:Date.now()}).catch(function(){})});
+};
+window.fbWatchOwnerBox=function(){
+  if(_obU){try{_obU()}catch(e){}}if(_smU){try{_smU()}catch(e){}}
+  _obU=onSnapshot(collection(db,"owner_inbox"),function(s){var r=[];s.forEach(function(d){var x=d.data();x.id=d.id;r.push(x)});S.ownerBox=r.sort(function(a,b){return (b.at||0)-(a.at||0)});_rd()},function(){S.ownerBox=[]});
+  _smU=onSnapshot(collection(db,"sent_msgs"),function(s){var r=[];s.forEach(function(d){var x=d.data();x.id=d.id;r.push(x)});S.sentMsgs=r.sort(function(a,b){return (b.at||0)-(a.at||0)});_rd()},function(){S.sentMsgs=[]});
+  unsubs.push(function(){if(_obU){try{_obU()}catch(e){}_obU=null}if(_smU){try{_smU()}catch(e){}_smU=null}});
+};
+window.fbOwnerBoxDone=function(id,on){return updateDoc(doc(db,"owner_inbox",id),{read:!!on})};
+window.fbDelOwnerBox=function(id){return deleteDoc(doc(db,"owner_inbox",id))};
+window.fbDelSent=function(id){return deleteDoc(doc(db,"sent_msgs",id))};
+window.fbSendAdminMsg=async function(targets,p){
+  var id=Date.now()+"_"+Math.random().toString(36).slice(2,6),at=Date.now(),base={id:id,title:p.title,text:p.text,at:at,from:"admin",aud:p.aud,read:false};
+  for(var i=0;i<targets.length;i+=20){
+    await Promise.all(targets.slice(i,i+20).map(function(t){return setDoc(doc(db,"inbox",t.uid,"msgs",id),Object.assign({},base,{uid:t.uid,email:t.email||""}))}));
+  }
+  await setDoc(doc(db,"sent_msgs",id),{id:id,title:p.title,text:p.text,at:at,aud:p.aud,count:targets.length,to:targets.slice(0,300).map(function(t){return t.email||t.uid})});
+  return targets.length;
+};
 window.fbReqDelete=function(id){return deleteDoc(doc(db,"requests",String(id)))};
 window.reqSt=function(id,st){updateDoc(doc(db,"requests",String(id)),{st:st}).catch(fail)};
 function subOf(id){return S.subs.filter(function(s){return (s.id||s.uid)==id})[0]}
